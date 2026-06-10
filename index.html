@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Running Tracker</title>
+  
+  <!-- Fonts and Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  
+  <!-- CSS -->
+  <link rel="stylesheet" href="style.css">
+  
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+  
+  <!-- Manifest for PWA -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#0f172a">
+  <link rel="apple-touch-icon" href="icon.png">
+</head>
+<body>
+
+  <!-- App Shell -->
+  <div class="app-container">
+    
+    <!-- Top Header -->
+    <header class="app-header">
+      <div class="header-logo">
+        <i class="fa-solid fa-person-running runner-logo"></i>
+        <span>PaceMaker</span>
+      </div>
+      <button id="sync-btn" class="sync-button" title="Sync with Google Sheets">
+        <i class="fa-solid fa-rotate"></i> Sync
+      </button>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="app-content">
+      
+      <!-- Tab 1: Today's Workout -->
+      <section id="tab-today" class="tab-panel active">
+        <div class="view-header">
+          <h1 id="today-title">Today's Workout</h1>
+          <p id="today-subtitle" class="text-muted">Loading schedule...</p>
+        </div>
+
+        <div id="workout-card" class="workout-card glass">
+          <div class="card-badge" id="workout-type-badge">Running</div>
+          <h2 id="workout-name">Easy Run/Walk</h2>
+          <p id="workout-desc" class="workout-desc">Stay conversational. Focus on relaxed form.</p>
+          
+          <div class="workout-metrics">
+            <div class="metric-box">
+              <span class="metric-label">Duration</span>
+              <span class="metric-value" id="workout-duration">45-50 min</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Pace</span>
+              <span class="metric-value" id="workout-pace">9:00-9:30/km</span>
+            </div>
+          </div>
+
+          <div class="interval-preview-container">
+            <span class="section-title-sm">Current Intervals</span>
+            <div class="interval-badge-group">
+              <div class="interval-badge run"><i class="fa-solid fa-person-running"></i> Run: <span id="run-interval-val">5</span>m</div>
+              <div class="interval-badge walk"><i class="fa-solid fa-person-walking"></i> Walk: <span id="walk-interval-val">1</span>m</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GPS Tracking Console -->
+        <div class="gps-card glass mt-4">
+          <div class="timer-header">
+            <span>GPS Route Tracker</span>
+            <span id="gps-status" class="text-muted"><i class="fa-solid fa-location-dot"></i> Inactive</span>
+          </div>
+          
+          <div class="workout-metrics mt-3">
+            <div class="metric-box">
+              <span class="metric-label">Distance</span>
+              <span class="metric-value"><span id="gps-distance">0.00</span> km</span>
+            </div>
+            <div class="metric-box">
+              <span class="metric-label">Live Pace</span>
+              <span class="metric-value" id="gps-pace">--:-- /km</span>
+            </div>
+          </div>
+
+          <div id="gps-map" class="gps-map"></div>
+        </div>
+
+        <!-- Interactive Workout Timer -->
+        <div class="timer-card glass mt-4">
+          <div class="timer-header">
+            <span id="timer-state">Ready</span>
+            <span id="timer-rounds">Round 1</span>
+          </div>
+          <div class="timer-display" id="timer-display">05:00</div>
+          <div class="timer-progress-container">
+            <div class="timer-progress-bar" id="timer-progress"></div>
+          </div>
+          <div class="timer-controls">
+            <button id="timer-start" class="btn btn-primary btn-round"><i class="fa-solid fa-play"></i> Start</button>
+            <button id="timer-reset" class="btn btn-outline btn-round" disabled><i class="fa-solid fa-arrow-rotate-left"></i> Reset</button>
+          </div>
+          <div class="workout-toggle-container">
+            <button id="complete-workout-btn" class="btn btn-success btn-full"><i class="fa-solid fa-check-double"></i> Mark Completed</button>
+          </div>
+        </div>
+
+        <!-- Voice Coach Settings -->
+        <div class="voice-settings glass mt-4">
+          <div class="timer-header">
+            <span>Coach Voice Settings</span>
+          </div>
+          <div class="form-group mt-2" style="margin-bottom: 0;">
+            <label for="voice-select">Choose Coach Voice</label>
+            <div class="voice-controls-row">
+              <select id="voice-select" class="voice-select">
+                <option value="">Default System Voice</option>
+              </select>
+              <button id="voice-test-btn" class="btn btn-outline btn-sm" style="height: 42px;"><i class="fa-solid fa-volume-high"></i> Test</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+
+      <!-- Tab 2: Progression Plan -->
+      <section id="tab-plan" class="tab-panel">
+        <div class="view-header">
+          <h1>Progression Plan</h1>
+          <p class="text-muted">Select your active week to adjust today's intervals</p>
+        </div>
+
+        <div class="week-selector-grid" id="week-selector">
+          <!-- Dynamically populated weeks -->
+        </div>
+
+        <div class="plan-details-container glass">
+          <h3>Full Schedule (Run:Walk)</h3>
+          <div class="table-responsive">
+            <table class="plan-table">
+              <thead>
+                <tr>
+                  <th>Week</th>
+                  <th>Tue</th>
+                  <th>Wed</th>
+                  <th>Thu</th>
+                  <th>Sat</th>
+                  <th>Sun</th>
+                </tr>
+              </thead>
+              <tbody id="plan-table-body">
+                <!-- Dynamically populated table rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Strength & Mobility -->
+      <section id="tab-strength" class="tab-panel">
+        <div class="view-header">
+          <h1>Strength & Mobility</h1>
+          <p class="text-muted">Perform these routines on rest or recovery days</p>
+        </div>
+
+        <div class="exercise-list" id="exercise-list-container">
+          <!-- Dynamically populated exercise list -->
+        </div>
+
+        <!-- Standalone timer for stretches -->
+        <div class="timer-card glass mt-4">
+          <div class="timer-header">
+            <span>Stretch Timer</span>
+          </div>
+          <div class="timer-display" id="stretch-display">00:30</div>
+          <div class="stretch-controls">
+            <button id="stretch-30" class="btn btn-xs btn-outline">30s</button>
+            <button id="stretch-60" class="btn btn-xs btn-outline">60s</button>
+            <button id="stretch-start" class="btn btn-sm btn-primary"><i class="fa-solid fa-play"></i></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 4: Logs & Check-In -->
+      <section id="tab-log" class="tab-panel">
+        <div class="view-header">
+          <h1>Weekly Check-In</h1>
+          <p class="text-muted">Log your metrics and monitor your trends</p>
+        </div>
+
+        <form id="checkin-form" class="checkin-form glass">
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="input-weight">Weight (kg)</label>
+              <input type="number" step="0.1" id="input-weight" required placeholder="e.g. 94.2">
+            </div>
+            <div class="form-group">
+              <label for="input-sleep">Average Sleep (hrs)</label>
+              <input type="number" step="0.5" id="input-sleep" required placeholder="e.g. 7.5">
+            </div>
+            <div class="form-group">
+              <label for="input-runs">Runs Completed</label>
+              <input type="number" id="input-runs" required placeholder="e.g. 5">
+            </div>
+            <div class="form-group">
+              <label for="input-longest">Longest Run (min)</label>
+              <input type="number" id="input-longest" required placeholder="e.g. 65">
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Foot Pain Level (0 - 10)</label>
+            <div class="pain-slider-container">
+              <input type="range" min="0" max="10" value="3" class="slider slider-foot" id="input-foot-pain">
+              <div class="slider-value" id="foot-pain-val">3</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Knee Pain Level (0 - 10)</label>
+            <div class="pain-slider-container">
+              <input type="range" min="0" max="10" value="2" class="slider slider-knee" id="input-knee-pain">
+              <div class="slider-value" id="knee-pain-val">2</div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label>Energy Level (0 - 10)</label>
+            <div class="pain-slider-container">
+              <input type="range" min="0" max="10" value="7" class="slider slider-energy" id="input-energy">
+              <div class="slider-value" id="energy-val">7</div>
+            </div>
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-full"><i class="fa-solid fa-paper-plane"></i> Submit Check-In</button>
+        </form>
+
+        <div class="history-container mt-4">
+          <h2>Check-In History</h2>
+          <div id="logs-history" class="logs-history">
+            <!-- Dynamically populated logs -->
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 5: Targets -->
+      <section id="tab-targets" class="tab-panel">
+        <div class="view-header">
+          <h1>Monthly Targets</h1>
+          <p class="text-muted">Tracking goals for the end of Week 4</p>
+        </div>
+
+        <div class="targets-grid" id="targets-container">
+          <!-- Dynamically populated targets -->
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Bottom Navigation Bar -->
+    <nav class="app-nav">
+      <button class="nav-item active" data-tab="today">
+        <i class="fa-solid fa-calendar-day"></i>
+        <span>Today</span>
+      </button>
+      <button class="nav-item" data-tab="plan">
+        <i class="fa-solid fa-list-check"></i>
+        <span>Plan</span>
+      </button>
+      <button class="nav-item" data-tab="strength">
+        <i class="fa-solid fa-dumbbell"></i>
+        <span>Strength</span>
+      </button>
+      <button class="nav-item" data-tab="log">
+        <i class="fa-solid fa-pen-to-square"></i>
+        <span>Check-In</span>
+      </button>
+      <button class="nav-item" data-tab="targets">
+        <i class="fa-solid fa-bullseye"></i>
+        <span>Targets</span>
+      </button>
+    </nav>
+
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast"></div>
+
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- JS -->
+  <script src="app.js"></script>
+
+</body>
+</html>
