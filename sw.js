@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pacemaker-v8';
+const CACHE_NAME = 'pacemaker-v9';
 const ASSETS = [
   './',
   './index.html',

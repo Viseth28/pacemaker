@@ -14,8 +14,7 @@
   <!-- CSS -->
   <link rel="stylesheet" href="style.css">
   
-  <!-- Leaflet Map CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
 
   
   <!-- Manifest for PWA -->
@@ -74,25 +73,17 @@
           </div>
         </div>
 
-        <!-- GPS Tracking Console -->
-        <div class="gps-card glass mt-4">
+        <!-- Total Workout Time Card -->
+        <div class="total-workout-card glass mt-4">
           <div class="timer-header">
-            <span>GPS Route Tracker</span>
-            <span id="gps-status" class="text-muted"><i class="fa-solid fa-location-dot"></i> Inactive</span>
+            <span>Total Workout Time</span>
+            <span id="total-time-status" class="text-muted"><i class="fa-solid fa-stopwatch"></i> Inactive</span>
           </div>
           
-          <div class="workout-metrics mt-3">
-            <div class="metric-box">
-              <span class="metric-label">Distance</span>
-              <span class="metric-value"><span id="gps-distance">0.00</span> km</span>
-            </div>
-            <div class="metric-box">
-              <span class="metric-label">Live Pace</span>
-              <span class="metric-value" id="gps-pace">--:-- /km</span>
-            </div>
+          <div class="total-time-display-container mt-3">
+            <div id="total-time-display" class="total-time-display">00:00</div>
+            <p class="total-time-subtext">Cumulative duration of today's session</p>
           </div>
-
-          <div id="gps-map" class="gps-map"></div>
         </div>
 
         <!-- Interactive Workout Timer -->
@@ -295,8 +286,7 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast"></div>
 
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
 
   <!-- JS -->
   <script src="app.js"></script>

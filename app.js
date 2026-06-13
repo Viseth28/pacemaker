@@ -70,16 +70,9 @@ let preStartTimerId = null;
 // Audio Context for beeps
 let audioCtx = null;
 
-// GPS Tracking State
-let gpsTrackingActive = false;
-let gpsWatchId = null;
-let gpsPath = []; // [{lat, lng, timestamp}]
-let gpsDistance = 0.0;
-let gpsStartTime = null;
-let gpsLeafletMap = null;
-let gpsPathPolyline = null;
-let gpsUserMarker = null;
-let gpsJustResumed = false;
+// Total Workout Time State
+let totalTimeSeconds = 0;
+let totalTimerInterval = null;
 
 
 // Initialize App
@@ -164,12 +157,7 @@ function initTabNavigation() {
 
       // Stop timers if switching away from Today tab to prevent weird audio behaviors (Removed to support running in background/viewing other menus)
       
-      // Leaflet map needs invalidation after resizing containers to render correctly
-      if (targetTab === 'today' && gpsLeafletMap) {
-        setTimeout(() => {
-          gpsLeafletMap.invalidateSize();
-        }, 100);
-      }
+
     });
   });
 }
@@ -642,8 +630,8 @@ function runPreStartCountdown() {
   document.getElementById('timer-reset').disabled = false;
   document.getElementById('timer-state').textContent = 'Get Ready';
   
-  // Warm up and start GPS tracking fresh during the countdown preparation
-  startGpsTracking(false, true);
+  // Start the total workout duration clock
+  startTotalWorkoutTimer(false);
 
   let count = 3;
   document.getElementById('timer-display').textContent = count;
@@ -686,8 +674,8 @@ function runActiveTimer(announceStart = false, isTransition = false) {
   document.getElementById('timer-rounds').textContent = `Round ${timerRound}`;
   updateTimerDisplay();
   
-  // Link GPS tracking: Resume tracking silently so it doesn't talk over the countdown voice
-  startGpsTracking(true, true);
+  // Resume the total workout duration clock
+  startTotalWorkoutTimer(true);
   
   if (announceStart) {
     speak(`Run for ${timerRunMinutes} minutes.`);
@@ -780,8 +768,8 @@ function pauseWorkoutTimer() {
   document.getElementById('timer-state').textContent = 'Paused';
   speak('Timer paused.');
   
-  // Link GPS tracking: Pause tracking silently
-  pauseGpsTracking(true);
+  // Pause the total workout duration clock
+  pauseTotalWorkoutTimer();
 }
 
 function resetWorkoutTimer() {
@@ -805,8 +793,8 @@ function resetWorkoutTimer() {
   document.getElementById('timer-reset').disabled = true;
   updateTimerDisplay();
   
-  // Link GPS tracking: Stop and reset GPS stats without saving to check-in log
-  stopGpsTracking(false);
+  // Reset the total workout duration clock
+  resetTotalWorkoutTimer();
 }
 
 
@@ -835,226 +823,55 @@ function startStretchTimer(seconds) {
   }, 1000);
 }
 
-// GPS Geolocation Calculations (Haversine Formula)
-function calculateDistance(lat1, lon1, lat2, lon2) {
-  const R = 6371; // Earth radius in km
-  const dLat = (lat2 - lat1) * Math.PI / 180;
-  const dLon = (lon2 - lon1) * Math.PI / 180;
-  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon/2) * Math.sin(dLon/2);
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
-  return R * c;
-}
-
-// Initialize Leaflet Map
-function initMap() {
-  if (gpsLeafletMap) return;
-  
-  gpsLeafletMap = L.map('gps-map', {
-    zoomControl: true,
-    dragging: true
-  }).setView([0, 0], 2);
-  
-  // Use a premium Dark Tile layer fitting the app's aesthetic
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    maxZoom: 20
-  }).addTo(gpsLeafletMap);
-}
-
-// Start watching location changes
-function startGpsTracking(isResume = false, silent = false) {
-  if (!('geolocation' in navigator)) {
-    showToast('GPS is not supported by your browser.');
-    return;
-  }
-  
-  // Clear any existing watcher to avoid leaking watcher instances
-  if (gpsWatchId !== null) {
-    navigator.geolocation.clearWatch(gpsWatchId);
-    gpsWatchId = null;
-  }
-  
-  initMap();
-  
-  gpsTrackingActive = true;
+// Start Total Workout Time counting
+function startTotalWorkoutTimer(isResume = false) {
+  document.getElementById('total-time-status').innerHTML = '<i class="fa-solid fa-stopwatch text-success"></i> Active';
   
   if (!isResume) {
-    gpsStartTime = Date.now();
-    gpsDistance = 0.0;
-    gpsPath = [];
-    gpsJustResumed = false;
-    document.getElementById('gps-distance').textContent = '0.00';
-    document.getElementById('gps-pace').textContent = '--:-- /km';
-    
-    // Clean old markers from map
-    if (gpsUserMarker && gpsLeafletMap) { gpsLeafletMap.removeLayer(gpsUserMarker); gpsUserMarker = null; }
-    if (gpsPathPolyline && gpsLeafletMap) { gpsLeafletMap.removeLayer(gpsPathPolyline); gpsPathPolyline = null; }
+    totalTimeSeconds = 0;
+    updateTotalTimeDisplay();
+  }
+  
+  clearInterval(totalTimerInterval);
+  totalTimerInterval = setInterval(() => {
+    totalTimeSeconds++;
+    updateTotalTimeDisplay();
+  }, 1000);
+}
+
+// Pause Total Workout Time
+function pauseTotalWorkoutTimer() {
+  clearInterval(totalTimerInterval);
+  document.getElementById('total-time-status').innerHTML = '<i class="fa-solid fa-stopwatch text-warning"></i> Paused';
+}
+
+// Reset Total Workout Time
+function resetTotalWorkoutTimer() {
+  clearInterval(totalTimerInterval);
+  totalTimeSeconds = 0;
+  updateTotalTimeDisplay();
+  document.getElementById('total-time-status').innerHTML = '<i class="fa-solid fa-stopwatch"></i> Inactive';
+}
+
+// Format seconds into MM:SS or HH:MM:SS
+function formatTotalTime(totalSeconds) {
+  const hrs = Math.floor(totalSeconds / 3600);
+  const mins = Math.floor((totalSeconds % 3600) / 60);
+  const secs = totalSeconds % 60;
+  
+  if (hrs > 0) {
+    return `${hrs.toString().padStart(2, '0')}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   } else {
-    gpsJustResumed = true; // Flag to skip distance calculation on first point to avoid line jumps
-  }
-  
-
-  
-  document.getElementById('gps-status').innerHTML = '<i class="fa-solid fa-location-crosshairs text-success"></i> Tracking';
-  
-  if (!silent) {
-    speak(isResume ? 'GPS tracking resumed.' : 'GPS tracking activated. Have a great run!');
-    showToast(isResume ? 'GPS tracking resumed.' : 'GPS tracking started.');
-  }
-
-  gpsWatchId = navigator.geolocation.watchPosition(onGpsSuccess, onGpsError, {
-    enableHighAccuracy: true,
-    timeout: 10000,
-    maximumAge: 0
-  });
-}
-
-// Pause watching location changes without resetting logs
-function pauseGpsTracking(silent = false) {
-  if (gpsWatchId !== null) {
-    navigator.geolocation.clearWatch(gpsWatchId);
-    gpsWatchId = null;
-  }
-  
-  gpsTrackingActive = false;
-  
-
-  
-  document.getElementById('gps-status').innerHTML = '<i class="fa-solid fa-circle-pause text-warning"></i> Paused';
-  
-  if (!silent) {
-    speak('GPS tracking paused.');
-    showToast('GPS tracking paused.');
+    return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
   }
 }
 
-// Stop geolocation watcher and optionally save run to check-in log
-function stopGpsTracking(isFinished = true) {
-  if (gpsWatchId !== null) {
-    navigator.geolocation.clearWatch(gpsWatchId);
-    gpsWatchId = null;
+// Update the display text in UI
+function updateTotalTimeDisplay() {
+  const display = document.getElementById('total-time-display');
+  if (display) {
+    display.textContent = formatTotalTime(totalTimeSeconds);
   }
-  
-  gpsTrackingActive = false;
-  
-
-  
-  document.getElementById('gps-status').innerHTML = '<i class="fa-solid fa-location-dot"></i> Inactive';
-  
-  if (isFinished) {
-    speak(`GPS tracking completed. You ran ${gpsDistance.toFixed(2)} kilometers.`);
-    showToast('GPS tracking completed.');
-
-    // If they completed a significant run, auto-populate the Check-In Form
-    if (gpsDistance > 0.05) {
-      const elapsedMinutes = Math.round((Date.now() - gpsStartTime) / 60000);
-      
-      // Auto-fill Check-In values
-      document.getElementById('input-longest').value = elapsedMinutes > 0 ? elapsedMinutes : 1;
-      
-      // Suggest runs completed
-      const currentCompleted = state.checkinHistory.length > 0 
-        ? state.checkinHistory[state.checkinHistory.length - 1].runs 
-        : 0;
-      document.getElementById('input-runs').value = currentCompleted + 1;
-      
-      showToast('Run logged! Check-in form prefilled.');
-      
-      // Automatically switch tabs to the Check-In tab
-      setTimeout(() => {
-        document.querySelector('[data-tab="log"]').click();
-      }, 1200);
-    }
-  } else {
-    // Just clear stats and map
-    gpsDistance = 0.0;
-    gpsPath = [];
-    document.getElementById('gps-distance').textContent = '0.00';
-    document.getElementById('gps-pace').textContent = '--:-- /km';
-    if (gpsUserMarker && gpsLeafletMap) { gpsLeafletMap.removeLayer(gpsUserMarker); gpsUserMarker = null; }
-    if (gpsPathPolyline && gpsLeafletMap) { gpsLeafletMap.removeLayer(gpsPathPolyline); gpsPathPolyline = null; }
-  }
-}
-
-// Geolocation coordinate success handler
-function onGpsSuccess(position) {
-  const lat = position.coords.latitude;
-  const lng = position.coords.longitude;
-  const accuracy = position.coords.accuracy;
-  
-  // Ignore coordinates with poor accuracy (more than 25 meters margin) to prevent jumps
-  if (accuracy > 25) {
-    console.warn('GPS signal accuracy too poor: ', accuracy);
-    return;
-  }
-  
-  const currentCoord = { lat, lng, timestamp: position.timestamp };
-  
-  if (gpsPath.length > 0) {
-    if (gpsJustResumed) {
-      gpsJustResumed = false; // Capture starting coordinates after resume silently without drawing lines
-    } else {
-      const lastCoord = gpsPath[gpsPath.length - 1];
-      const segmentDist = calculateDistance(lastCoord.lat, lastCoord.lng, lat, lng);
-      
-      // Ignore updates that are too micro to prevent noise
-      if (segmentDist > 0.002) { 
-        gpsDistance += segmentDist;
-      }
-    }
-  }
-  
-  gpsPath.push(currentCoord);
-  
-  // Update UI Stats
-  document.getElementById('gps-distance').textContent = gpsDistance.toFixed(2);
-  
-  const elapsedSeconds = (Date.now() - gpsStartTime) / 1000;
-  if (gpsDistance > 0.01) {
-    const totalMinutes = elapsedSeconds / 60;
-    const paceMinPerKm = totalMinutes / gpsDistance;
-    
-    const paceMins = Math.floor(paceMinPerKm);
-    const paceSecs = Math.floor((paceMinPerKm - paceMins) * 60);
-    document.getElementById('gps-pace').textContent = `${paceMins}:${paceSecs.toString().padStart(2, '0')} /km`;
-  } else {
-    document.getElementById('gps-pace').textContent = '--:-- /km';
-  }
-
-  // Update Map Visuals
-  if (gpsLeafletMap) {
-    gpsLeafletMap.setView([lat, lng], 16);
-    
-    // User current dot marker
-    if (!gpsUserMarker) {
-      gpsUserMarker = L.circleMarker([lat, lng], {
-        radius: 8,
-        color: '#22c55e',
-        fillColor: '#22c55e',
-        fillOpacity: 0.9,
-        weight: 2
-      }).addTo(gpsLeafletMap);
-    } else {
-      gpsUserMarker.setLatLng([lat, lng]);
-    }
-    
-    // Polyline route track path
-    if (!gpsPathPolyline) {
-      gpsPathPolyline = L.polyline([], {
-        color: '#f97316',
-        weight: 4,
-        opacity: 0.85
-      }).addTo(gpsLeafletMap);
-    }
-    gpsPathPolyline.addLatLng([lat, lng]);
-  }
-}
-
-function onGpsError(err) {
-  console.warn('Geolocation Error: ', err.message);
-  showToast('Weak GPS signal. Trying to reconnect...');
 }
 
 // Event Listeners
@@ -1064,7 +881,7 @@ function initEventListeners() {
 
 
 
-  // Mark workout complete (linked to GPS and Timer controls)
+  // Mark workout complete (linked to Session Timer)
   document.getElementById('complete-workout-btn').addEventListener('click', () => {
     const dateISO = new Date().toISOString().split('T')[0];
     if (state.completedWorkouts[dateISO]) {
@@ -1076,9 +893,22 @@ function initEventListeners() {
       speak('Congratulations on completing today\'s workout!');
       showToast('Congrats on completing today\'s workout!');
       
-      // Stop GPS and save run stats if any GPS tracking occurred
-      if (gpsTrackingActive || gpsDistance > 0) {
-        stopGpsTracking(true);
+      // Save total session time to the Check-In form
+      if (totalTimeSeconds > 0) {
+        const elapsedMinutes = Math.round(totalTimeSeconds / 60);
+        document.getElementById('input-longest').value = elapsedMinutes > 0 ? elapsedMinutes : 1;
+        
+        const currentCompleted = state.checkinHistory.length > 0 
+          ? state.checkinHistory[state.checkinHistory.length - 1].runs 
+          : 0;
+        document.getElementById('input-runs').value = currentCompleted + 1;
+        
+        showToast('Workout logged! Check-in form prefilled.');
+        
+        // Auto-switch to the Check-In tab
+        setTimeout(() => {
+          document.querySelector('[data-tab="log"]').click();
+        }, 1200);
       }
       resetWorkoutTimer();
     }
@@ -1178,10 +1008,8 @@ function initEventListeners() {
       if (timerRunning) {
         updateTimerDisplay();
       }
-      if (gpsLeafletMap) {
-        setTimeout(() => {
-          gpsLeafletMap.invalidateSize();
-        }, 100);
+      if (totalTimeSeconds > 0) {
+        updateTotalTimeDisplay();
       }
     }
   });

@@ -1,0 +1,8 @@
+﻿ssh : Pseudo-terminal will not be allocated because stdin is not a terminal.
+At line:1 char:1
++ ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -p 44 ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Pseudo-terminal...not a terminal.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+Warning: Permanently added '[a.pinggy.io]:443' (RSA) to the list of known hosts.
